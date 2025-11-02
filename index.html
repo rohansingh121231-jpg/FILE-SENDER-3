@@ -1,0 +1,641 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>QR Send - Local File Transfer</title>
+    
+    <!-- 1. Saara CSS code ab yahaan <style> tag ke andar hai -->
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f0f2f5;
+            color: #1c1e21;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 90vh;
+        }
+
+        .container {
+            max-width: 450px;
+            width: 100%;
+            margin: 0 auto;
+            background: #fff;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.05);
+            overflow: hidden;
+            text-align: center;
+        }
+
+        header {
+            background: #007bff;
+            color: white;
+            padding: 20px;
+        }
+
+        header h1 {
+            margin: 0;
+        }
+
+        #status {
+            font-size: 0.9em;
+            opacity: 0.9;
+            padding-top: 5px;
+        }
+
+        main {
+            padding: 25px;
+        }
+
+        #qr-code-container p {
+            font-weight: 500;
+            color: #333;
+        }
+
+        #qrcode {
+            width: 256px;
+            height: 256px;
+            margin: 0 auto 20px auto;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+            background: #fff;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+
+        #scan-instructions {
+            font-size: 1.1em;
+            font-weight: 500;
+            color: #28a745;
+        }
+
+        .transfer-area {
+            padding: 25px;
+            background: #f9f9f9;
+            border-top: 1px solid #e0e0e0;
+        }
+
+        #file-input {
+            margin-bottom: 15px;
+            display: block;
+            width: 100%;
+        }
+        
+        /* -- Naya Progress Bar CSS -- */
+        #progress-container {
+            display: none; /* Default hidden */
+            margin-top: 15px;
+            text-align: left;
+        }
+        
+        #progress-bar-label {
+            font-size: 0.9em;
+            font-weight: 500;
+            color: #333;
+            margin-bottom: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        .progress-bar-wrapper {
+            width: 100%;
+            background-color: #e0e0e0;
+            border-radius: 4px;
+            overflow: hidden;
+            height: 10px;
+        }
+
+        #progress-bar {
+            width: 0%;
+            height: 10px;
+            background-color: #007bff;
+            border-radius: 4px;
+            transition: width 0.1s linear;
+        }
+
+        #progress-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8em;
+            color: #555;
+            margin-top: 5px;
+        }
+
+        #cancel-button {
+            display: block;
+            width: 100%;
+            margin-top: 10px;
+            padding: 8px;
+            background-color: #dc3545;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            cursor: pointer;
+            font-weight: 500;
+        }
+        
+        #cancel-button:hover {
+            background-color: #c82333;
+        }
+        /* -- End Progress Bar CSS -- */
+
+        /* -- Naya Receive Progress Bar CSS -- */
+        #receive-progress-container {
+            display: none; /* Default hidden */
+            margin-top: 15px;
+            text-align: left;
+        }
+        #receive-progress-bar-label {
+            font-size: 0.9em;
+            font-weight: 500;
+            color: #333;
+            margin-bottom: 5px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        #receive-progress-bar {
+            width: 0%;
+            height: 10px;
+            background-color: #28a745; /* Green for receiving */
+            border-radius: 4px;
+            transition: width 0.1s linear;
+        }
+         #receive-progress-stats {
+            display: flex;
+            justify-content: space-between;
+            font-size: 0.8em;
+            color: #555;
+            margin-top: 5px;
+        }
+        /* -- End Receive Progress Bar CSS -- */
+
+        #transfer-status {
+            font-size: 0.9em;
+            color: #555;
+            word-wrap: break-word;
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 2. Yeh aapka HTML structure hai -->
+    <div class="container">
+        <header>
+            <h1>QR Send</h1>
+            <div id="status">Initializing...</div>
+        </header>
+        
+        <main>
+            <div id="qr-code-container">
+                <div id="qrcode"></div>
+                <p>Scan this QR code with your other device's camera to connect.</p>
+            </div>
+
+            <div id="scan-instructions" style="display:none;">
+                <p>You are connected! You can now send files from this device.</p>
+            </div>
+        </main>
+
+        <div class="transfer-area">
+            <h3>Send a File</h3>
+            <!-- FEATURE: 'multiple' add kiya gaya hai -->
+            <input type="file" id="file-input" disabled multiple>
+            
+            <!-- FEATURE: Naya Progress Bar HTML -->
+            <div id="progress-container">
+                <div id="progress-bar-label">Sending...</div>
+                <div class="progress-bar-wrapper">
+                    <div id="progress-bar"></div>
+                </div>
+                <div id="progress-stats">
+                    <span id="progress-size">0 MB / 0 MB</span>
+                    <span id="progress-eta">ETA: --:--</span>
+                    <span id="progress-percent">0%</span>
+                </div>
+                <button id="cancel-button">Cancel</button>
+            </div>
+            
+            <!-- FEATURE: Naya Receive Progress Bar HTML -->
+            <div id="receive-progress-container">
+                <div id="receive-progress-bar-label">Receiving...</div>
+                <div class="progress-bar-wrapper">
+                    <div id="receive-progress-bar"></div>
+                </div>
+                <div id="receive-progress-stats">
+                    <span id="receive-progress-size">0 MB / 0 MB</span>
+                    <span id="receive-progress-percent">0%</span>
+                </div>
+            </div>
+            
+            <div id="transfer-status">Connect to a device to send files.</div>
+        </div>
+    </div>
+
+    <!-- 3. Zaroori JavaScript libraries -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+
+    <!-- 4. Aapka poora JavaScript code (Updated) -->
+    <script>
+        document.addEventListener('DOMContentLoaded', () => {
+            
+            // Sabhi HTML elements ko select karna
+            const statusEl = document.getElementById('status');
+            const qrCodeContainer = document.getElementById('qr-code-container');
+            const qrEl = document.getElementById('qrcode');
+            const scanInstructions = document.getElementById('scan-instructions');
+            const fileInput = document.getElementById('file-input');
+            const transferStatusEl = document.getElementById('transfer-status');
+            
+            // Naye Progress Bar ke elements
+            const progressContainer = document.getElementById('progress-container');
+            const progressBarLabel = document.getElementById('progress-bar-label');
+            const progressBar = document.getElementById('progress-bar');
+            const progressPercent = document.getElementById('progress-percent');
+            const progressSize = document.getElementById('progress-size');
+            const progressEta = document.getElementById('progress-eta');
+            const cancelButton = document.getElementById('cancel-button');
+
+            // Naye Receive Progress Bar ke elements
+            const receiveProgressContainer = document.getElementById('receive-progress-container');
+            const receiveProgressBarLabel = document.getElementById('receive-progress-bar-label');
+            const receiveProgressBar = document.getElementById('receive-progress-bar');
+            const receiveProgressPercent = document.getElementById('receive-progress-percent');
+            const receiveProgressSize = document.getElementById('receive-progress-size');
+
+            let peer = null;
+            let currentConnection = null;
+            let myId = '';
+            
+            // FEATURE: File Queue ke liye variables
+            let fileQueue = [];
+            let isSending = false;
+            let currentTransfer = {
+                file: null,
+                offset: 0,
+                startTime: 0
+            };
+
+            const CHUNK_SIZE = 64 * 1024; // 64KB
+
+            function initializePeer() {
+                try {
+                    peer = new Peer(); 
+                } catch (e) {
+                     console.error("Failed to initialize PeerJS:", e);
+                     statusEl.textContent = 'Error: Could not start peer service. Please refresh.';
+                     return;
+                }
+
+                peer.on('open', (id) => {
+                    myId = id;
+                    statusEl.textContent = 'Your device is ready.';
+                    
+                    const targetId = window.location.hash.substring(1);
+
+                    if (targetId) {
+                        qrCodeContainer.style.display = 'none';
+                        scanInstructions.style.display = 'block';
+                        statusEl.textContent = 'Connecting...';
+                        try {
+                            const conn = peer.connect(targetId, { reliable: true });
+                            setupConnection(conn);
+                        } catch (e) {
+                            console.error("Connection failed:", e);
+                            statusEl.textContent = 'Connection failed. Please refresh.';
+                        }
+                    } else {
+                        const connectUrl = `${window.location.origin}${window.location.pathname}#${myId}`;
+                        new QRCode(qrEl, {
+                            text: connectUrl,
+                            width: 256,
+                            height: 256,
+                            colorDark : "#000000",
+                            colorLight : "#ffffff",
+                            correctLevel : QRCode.CorrectLevel.H
+                        });
+                        statusEl.textContent = 'Ready to connect.';
+                    }
+                });
+
+                peer.on('connection', (conn) => {
+                    console.log('Incoming connection from', conn.peer);
+                    if (currentConnection && currentConnection.open) {
+                        console.log('Already connected. Rejecting new connection.');
+                        conn.close();
+                        return;
+                    }
+                    statusEl.textContent = 'Device connected!';
+                    setupConnection(conn);
+                    qrCodeContainer.style.display = 'none';
+                    scanInstructions.style.display = 'block';
+                });
+
+                peer.on('error', (err) => {
+                    console.error('PeerJS error:', err);
+                    if (err.type === 'peer-unavailable') {
+                        statusEl.textContent = 'Error: Could not find the other device. Please try again.';
+                        qrCodeContainer.style.display = 'block';
+                        scanInstructions.style.display = 'none';
+                        window.location.hash = ''; 
+                    } else {
+                        statusEl.textContent = `Error: ${err.message}. Try refreshing.`;
+                    }
+                });
+            }
+
+            function setupConnection(conn) {
+                if (currentConnection && currentConnection.open) {
+                    currentConnection.close();
+                }
+                
+                currentConnection = conn;
+                console.log('Setting up connection with', conn.peer);
+
+                conn.on('open', () => {
+                    console.log('Connection established with', conn.peer);
+                    statusEl.textContent = `Connected!`;
+                    fileInput.disabled = false;
+                    transferStatusEl.textContent = 'Select a file (or files) to send.';
+                    qrCodeContainer.style.display = 'none';
+                    scanInstructions.style.display = 'block';
+                    
+                    // Connection banne ke baad, agar queue mein kuch hai to bhejna shuru karein
+                    processQueue();
+                });
+
+                let incomingFileData = [];
+                let fileMetadata = {};
+                let receivedSize = 0; // FEATURE: Received size ko track karne ke liye
+
+                conn.on('data', (data) => {
+                    if (data.type === 'metadata') {
+                        fileMetadata = data;
+                        incomingFileData = [];
+                        receivedSize = 0; // Counter reset karein
+                        console.log('Receiving metadata:', fileMetadata);
+                        
+                        // FEATURE: Receive progress bar dikhayein aur reset karein
+                        receiveProgressContainer.style.display = 'block';
+                        receiveProgressBarLabel.textContent = `Receiving: ${fileMetadata.name}`;
+                        updateReceiveProgress(0, fileMetadata.size); // UI update karein
+
+                        transferStatusEl.textContent = `Receiving: ${fileMetadata.name}`;
+                    } else if (data.type === 'end') {
+                        console.log('File transfer complete.');
+                        
+                        // FEATURE: Receive progress bar chupayein
+                        receiveProgressContainer.style.display = 'none';
+                        
+                        const fileBlob = new Blob(incomingFileData, { type: fileMetadata.fileType });
+                        const downloadUrl = URL.createObjectURL(fileBlob);
+                        const a = document.createElement('a');
+                        a.href = downloadUrl;
+                        a.download = fileMetadata.name;
+                        document.body.appendChild(a);
+                        a.click();
+                        a.remove();
+                        URL.revokeObjectURL(downloadUrl);
+                        transferStatusEl.textContent = `File ${fileMetadata.name} received!`;
+                        
+                        // Receiver side par metadata clear karein
+                        fileMetadata = {};
+                        incomingFileData = [];
+                        receivedSize = 0; // Counter reset karein
+                        
+                    } else if (data.type === 'cancel') {
+                        // FEATURE: Agar sender cancel kare
+                        console.log('Transfer cancelled by sender');
+                        
+                        // FEATURE: Receive progress bar chupayein
+                        receiveProgressContainer.style.display = 'none';
+                        
+                        incomingFileData = [];
+                        fileMetadata = {};
+                        receivedSize = 0; // Counter reset karein
+                        transferStatusEl.textContent = 'Transfer was cancelled by sender.';
+                    } else {
+                        incomingFileData.push(data);
+                        
+                        // FEATURE: Received size aur progress bar update karein
+                        receivedSize += data.byteLength;
+                        updateReceiveProgress(receivedSize, fileMetadata.size);
+                    }
+                });
+
+                conn.on('close', () => {
+                    console.log('Connection closed with', conn.peer);
+                    statusEl.textContent = 'Device disconnected.';
+                    transferStatusEl.textContent = 'Connect to a device to send files.';
+                    fileInput.disabled = true;
+                    currentConnection = null;
+                    isSending = false; // Sending stop karein
+                    fileQueue = []; // Queue clear karein
+                    progressContainer.style.display = 'none'; // Progress bar chupayein
+                    receiveProgressContainer.style.display = 'none'; // Receive progress bar bhi chupayein
+                    
+                    qrCodeContainer.style.display = 'block';
+                    scanInstructions.style.display = 'none';
+                    qrEl.innerHTML = '';
+                    window.location.hash = ''; 
+                    
+                    if(peer) {
+                        peer.destroy();
+                    }
+                    initializePeer();
+                });
+
+                conn.on('error', (err) => {
+                    console.error('Connection error:', err);
+                    statusEl.textContent = `Connection error: ${err.message}`;
+                });
+            }
+
+            // File select karne par
+            fileInput.addEventListener('change', (event) => {
+                const files = event.target.files;
+                if (!files.length) {
+                    return;
+                }
+                
+                // FEATURE: Sabhi select ki gayi files ko queue mein daalein
+                for (const file of files) {
+                    fileQueue.push(file);
+                }
+                
+                transferStatusEl.textContent = `${fileQueue.length} file(s) in queue.`;
+                
+                // Input ko reset karein taaki user wahi file firse select kar sake
+                event.target.value = null; 
+                
+                processQueue(); // Queue ko process karna shuru karein
+            });
+            
+            // FEATURE: Naya function - File Queue ko process karne ke liye
+            function processQueue() {
+                // Agar connection nahi hai, ya pehle se file bhej rahe hain, ya queue khaali hai, to rukiye
+                if (!currentConnection || !currentConnection.open || isSending || fileQueue.length === 0) {
+                    return;
+                }
+                
+                isSending = true;
+                const file = fileQueue.shift(); // Queue se pehli file nikaalein
+                
+                console.log('Sending file:', file.name);
+                transferStatusEl.textContent = `Sending ${file.name}...`;
+
+                // Progress bar dikhayein
+                progressContainer.style.display = 'block';
+                progressBarLabel.textContent = `Sending: ${file.name}`;
+                updateProgress(0, file.size); // Progress bar reset karein
+
+                // Transfer state set karein
+                currentTransfer = {
+                    file: file,
+                    offset: 0,
+                    startTime: Date.now()
+                };
+
+                // 1. Metadata Bhejein
+                currentConnection.send({
+                    type: 'metadata',
+                    name: file.name,
+                    size: file.size,
+                    fileType: file.type
+                });
+
+                // 2. File Bhejna Shuru Karein
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    if (!isSending) return; // Agar cancel ho gaya hai to ruk jaayein
+
+                    if (!currentConnection || !currentConnection.open) {
+                        console.error("Connection lost during file send.");
+                        transferStatusEl.textContent = 'Error: Connection lost.';
+                        isSending = false;
+                        fileQueue.unshift(currentTransfer.file); // File ko queue mein wapas daal dein
+                        return;
+                    }
+                    
+                    try {
+                        currentConnection.send(e.target.result); 
+                        currentTransfer.offset += e.target.result.byteLength;
+                        
+                        // Progress Update Karein
+                        updateProgress(currentTransfer.offset, currentTransfer.file.size);
+
+                        if (currentTransfer.offset < currentTransfer.file.size) {
+                            readSlice(currentTransfer.offset); // Agla chunk
+                        } else {
+                            // File poori chali gayi
+                            currentConnection.send({ type: 'end' });
+                            console.log('File sent successfully:', currentTransfer.file.name);
+                            transferStatusEl.textContent = `File ${currentTransfer.file.name} sent!`;
+                            isSending = false;
+                            progressContainer.style.display = 'none'; // Progress bar chupayein
+                            
+                            // Agli file ke liye check karein
+                            processQueue(); 
+                        }
+                    } catch (e) {
+                         console.error("Error sending data:", e);
+                         transferStatusEl.textContent = `Error sending file. Please try again.`;
+                         isSending = false;
+                    }
+                };
+                
+                reader.onerror = (e) => {
+                    console.error("File reader error:", e);
+                    transferStatusEl.textContent = 'Error reading file.';
+                    isSending = false;
+                };
+
+                function readSlice(o) {
+                    // Check karein ki abhi bhi bhej rahe hain ya nahi
+                    if (!isSending) return;
+                    const slice = currentTransfer.file.slice(o, o + CHUNK_SIZE);
+                    reader.readAsArrayBuffer(slice);
+                }
+                
+                readSlice(0); // Pehla chunk padhna shuru karein
+            }
+            
+            // FEATURE: Naya function - Progress Bar update karne ke liye
+            function updateProgress(offset, totalSize) {
+                if (totalSize === 0) return;
+                
+                const percent = Math.round((offset / totalSize) * 100);
+                const sentMB = (offset / (1024 * 1024)).toFixed(1);
+                const totalMB = (totalSize / (1024 * 1024)).toFixed(1);
+
+                // UI Update
+                progressBar.style.width = `${percent}%`;
+                progressPercent.textContent = `${percent}%`;
+                progressSize.textContent = `${sentMB} MB / ${totalMB} MB`;
+                
+                // ETA Calculation
+                const now = Date.now();
+                const elapsedTime = (now - currentTransfer.startTime) / 1000; // seconds
+                if (elapsedTime > 0.5 && offset > 0) { // 0.5 sec ke baad hi calculate karein
+                    const bytesPerSecond = offset / elapsedTime;
+                    const remainingBytes = totalSize - offset;
+                    const remainingSeconds = Math.round(remainingBytes / bytesPerSecond);
+                    
+                    if (isFinite(remainingSeconds) && remainingSeconds > 0) {
+                        const minutes = Math.floor(remainingSeconds / 60);
+                        const seconds = remainingSeconds % 60;
+                        progressEta.textContent = `ETA: ${minutes}:${seconds.toString().padStart(2, '0')}`;
+                    } else {
+                         progressEta.textContent = 'ETA: --:--';
+                    }
+                } else {
+                    progressEta.textContent = 'ETA: --:--';
+                }
+            }
+            
+            // FEATURE: Naya function - Receive Progress Bar update karne ke liye
+            function updateReceiveProgress(offset, totalSize) {
+                if (totalSize === 0) return;
+                
+                const percent = Math.round((offset / totalSize) * 100);
+                const receivedMB = (offset / (1024 * 1024)).toFixed(1);
+                const totalMB = (totalSize / (1024 * 1024)).toFixed(1);
+
+                // UI Update
+                receiveProgressBar.style.width = `${percent}%`;
+                receiveProgressPercent.textContent = `${percent}%`;
+                receiveProgressSize.textContent = `${receivedMB} MB / ${totalMB} MB`;
+            }
+            
+            // FEATURE: Cancel Button ka logic
+            cancelButton.addEventListener('click', () => {
+                if (!isSending) return;
+                
+                console.log('Cancelling transfer...');
+                isSending = false;
+                fileQueue = []; // Poora queue clear karein
+                
+                if (currentConnection && currentConnection.open) {
+                    // Receiver ko batayein ki transfer cancel ho gaya hai
+                    currentConnection.send({ type: 'cancel' });
+                }
+                
+                progressContainer.style.display = 'none';
+                transferStatusEl.textContent = 'Transfer cancelled. Select new files.';
+            });
+
+            // Application shuru karein
+            initializePeer();
+        });
+    </script>
+</body>
+</html>
+
+
